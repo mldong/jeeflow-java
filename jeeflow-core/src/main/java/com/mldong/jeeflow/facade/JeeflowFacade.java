@@ -1,5 +1,6 @@
 package com.mldong.jeeflow.facade;
 
+import com.mldong.jeeflow.core.Execution;
 import com.mldong.jeeflow.core.JeeflowEngine;
 import com.mldong.jeeflow.core.ReapplySupport;
 import com.mldong.jeeflow.core.ServiceContext;
@@ -17,6 +18,7 @@ import com.mldong.jeeflow.enums.ProcessSubmitTypeEnum;
 import com.mldong.jeeflow.enums.ProcessTaskStateEnum;
 import com.mldong.jeeflow.json.IJsonProvider;
 import com.mldong.jeeflow.spi.IExpressionEvaluator;
+import com.mldong.jeeflow.interceptor.impl.CandidateSupport;
 import com.mldong.jeeflow.model.DecisionModel;
 import com.mldong.jeeflow.model.NodeModel;
 import com.mldong.jeeflow.model.ProcessModel;
@@ -1261,15 +1263,29 @@ public class JeeflowFacade {
         ProcessInstance.ProcessDefine def = repository.findDefineById(inst.getDefineId());
         if (def == null) return error("流程定义不存在");
         List<Candidate> candidateList = null;
+        List<TaskModel> nextTasks = java.util.Collections.emptyList();
         try {
             ProcessModel model = ModelParser.parse(def.getContent());
-            candidateList = model.getNextTaskModelCandidates(task.getTaskName());
+            nextTasks = model.getNextTaskModels(task.getTaskName());
+            FlowData vars = inst.getVariables() != null ? inst.getVariables().copy() : FlowData.create();
+            vars.putAll(args);
+            Execution execution = new Execution();
+            execution.setProcessInstanceId(inst.getInstanceId());
+            execution.setProcessTaskId(task.getTaskId());
+            execution.setProcessInstance(inst);
+            execution.setProcessTask(task);
+            execution.setProcessModel(model);
+            execution.setArgs(vars);
+            String operator = args.get("operator") == null ? null : String.valueOf(args.get("operator"));
+            if (operator == null || operator.isEmpty()) operator = task.getCreateUser();
+            if ((operator == null || operator.isEmpty()) && task.getActorIds() != null && !task.getActorIds().isEmpty()) {
+                operator = task.getActorIds().get(0);
+            }
+            execution.setOperator(operator);
+            candidateList = model.getNextTaskModelCandidates(task.getTaskName(), execution);
         } catch (Exception ignored) {
         }
         if (candidateList != null && !candidateList.isEmpty()) {
-            // 候选配置命中 → 用户信息映射（IUserSearchProvider 优先，其次 IUserProvider）
-            // issues/80：行键对齐前端 UserSelect（valueField='id' / labelField='realName'），
-            // 统一出口 {id, realName, userName?, deptName?}（userName/deptName 仅当 provider 可得）
             List<Map<String, Object>> rows = new ArrayList<>();
             for (Candidate c : candidateList) {
                 Map<String, Object> u = null;
@@ -1299,7 +1315,10 @@ public class JeeflowFacade {
             }
             return pageResult(PageResult.of(1, 10, rows.size(), rows));
         }
-        // 无模型候选 → 用户分页搜索（依赖 IUserSearchProvider）
+        boolean configured = nextTasks.stream().anyMatch(CandidateSupport::hasCandidateSource);
+        if (configured) {
+            return pageResult(PageResult.of(1, 10, 0, Collections.emptyList()));
+        }
         if (userSearchProvider == null) {
             return error("未配置 IUserSearchProvider（用户搜索钩子）");
         }

@@ -45,6 +45,13 @@ public class HandlerRegistry {
         register(type, "com.mldong.jeeflow.interceptor.impl.FormDeptLeaderAssignmentHandler", "表单指定部门负责人", 90, null);
         register(type, "com.mldong.jeeflow.interceptor.impl.FormDeptMainLeaderAssignmentHandler", "表单指定部门分管领导", 100, null);
         register(type, "com.mldong.jeeflow.interceptor.impl.FormPostAssignmentHandler", "表单指定岗位分配参与者", 110, null);
+        Class<?> candidateType = com.mldong.jeeflow.interceptor.CandidateHandler.class;
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.GlobalCandidateHandler", "指定用户和角色候选人", -9999, null);
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.PostCandidateHandler", "指定岗位候选人", 120, null);
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.DeptLeaderCandidateHandler", "指定部门负责人候选人", 130, null);
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.DeptMainLeaderCandidateHandler", "指定部门分管领导候选人", 140, null);
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.SameAsAssigneeCandidateHandler", "与下一节点办理人一致候选人", 150, null);
+        register(candidateType, "com.mldong.jeeflow.interceptor.impl.FormFieldCandidateHandler", "表单字段候选人", 160, null);
         // issues/29：action 权限码映射 SPI 清单（集成方可覆盖注册）
         register(com.mldong.jeeflow.spi.IActionPermissionProvider.class,
                 "com.mldong.jeeflow.spi.DefaultActionPermissionProvider",

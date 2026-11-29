@@ -89,25 +89,22 @@ public class CreateTaskHandler implements IHandler {
     }
 
     public static List<String> resolveActors(TaskModel taskModel, ProcessModel model, Execution execution) {
-        List<String> actors = new ArrayList<>();
         FlowData args = execution.getArgs();
-        // 1. 动态指定下一节点处理人优先（v1.0.1：对齐 boot2/boot3 tf_nextNodeOperator）
-        // issues/142 B 批（spec 06 §2.11 第 3 行）：f_nextNodeOperator／tf_nextNodeOperator 的
-        // 逗号串与数组两形必须同判据，判据本体复用 §2.10 那枚单点（StringUtils.normalizeActorArg）。
-        // 旧形状的数组腿走 {@code String.valueOf(o)}：带 null 元素时被串化成字符串 "null" 当参与者
-        // 落进归属列（五栈同病，分别串成 "null"/"None"/"<nil>"/.NET 类型名）——现在按"丢弃该元素"处理。
         Object nextNodeOperator = args.get(FlowConst.NEXT_NODE_OPERATOR);
         if (nextNodeOperator != null && !nextNodeOperator.toString().isEmpty()) {
-            actors.addAll(StringUtils.normalizeActorArg(nextNodeOperator));
-            return actors;
+            return StringUtils.normalizeActorArg(nextNodeOperator);
         }
-        // 2. 固定指派 assignee——token 即变量 key，能替换就换，换不了就是字面量（v1.0.1 对齐 boot3 args.get(token, token)）
+        return resolveDefaultActors(taskModel, execution);
+    }
+
+    public static List<String> resolveDefaultActors(TaskModel taskModel, Execution execution) {
+        List<String> actors = new ArrayList<>();
+        FlowData args = execution.getArgs();
         if (taskModel.getAssignee() != null && !taskModel.getAssignee().isEmpty()) {
             String assignee = taskModel.getAssignee();
             for (String raw : assignee.split(",")) {
                 String token = raw.trim();
                 if (token.isEmpty()) continue;
-                // mldong 契约特殊值：applicant → 流程发起人
                 if (token.contains("applicant")) {
                     token = token.replace("applicant", execution.getProcessInstance().getOperator());
                 }
@@ -127,7 +124,6 @@ public class CreateTaskHandler implements IHandler {
                 }
             }
         }
-        // 3. 动态指派处理器 assignmentHandler（assignee 为空时才生效）
         if (actors.isEmpty()) {
             String handlerClass = taskModel.getAssignmentHandler();
             if (handlerClass != null && !handlerClass.isEmpty()) {

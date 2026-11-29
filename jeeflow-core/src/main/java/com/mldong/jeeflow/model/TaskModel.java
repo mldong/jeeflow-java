@@ -93,6 +93,14 @@ public class TaskModel extends NodeModel {
         return ext != null ? ext.getStr("candidateGroups") : null;
     }
 
+    public Object getCandidatePosts() {
+        return ext != null ? ext.get("candidatePosts") : null;
+    }
+
+    public Object getCandidateDeptIds() {
+        return ext != null ? ext.get("candidateDeptIds") : null;
+    }
+
     public String getCandidateHandler() {
         if (candidateHandler != null) return candidateHandler;
         return ext != null ? ext.getStr("candidateHandler") : null;

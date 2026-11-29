@@ -1,5 +1,6 @@
 package com.mldong.jeeflow.interceptor;
 
+import com.mldong.jeeflow.core.Execution;
 import com.mldong.jeeflow.domain.Candidate;
 import com.mldong.jeeflow.model.TaskModel;
 
@@ -13,4 +14,8 @@ import java.util.List;
 public interface CandidateHandler {
 
     List<Candidate> handle(TaskModel taskModel);
+
+    default List<Candidate> handle(TaskModel taskModel, Execution execution) {
+        return handle(taskModel);
+    }
 }
