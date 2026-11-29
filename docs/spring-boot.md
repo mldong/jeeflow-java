@@ -93,7 +93,10 @@ public class MyOrgUserProvider implements IOrgUserProvider {
 启用后的能力（详见[用户指南 07 · 参与者解析](../../guides/07-assignment-handlers.md)）：
 - 内置组织 handler：`DeptLeaderAssignmentHandler` / `DeptMainLeaderAssignmentHandler` /
   `ApplicantDeptLeaderAssignmentHandler` / `ApplicantDeptMainLeaderAssignmentHandler` / `TaskRoleAssigneeHandler`
-- candidatePage 的 `candidateGroups` 角色候选
+- 内置候选 handler：`GlobalCandidateHandler` / `PostCandidateHandler` /
+  `DeptLeaderCandidateHandler` / `DeptMainLeaderCandidateHandler` /
+  `SameAsAssigneeCandidateHandler` / `FormFieldCandidateHandler`
+- candidatePage 的 `candidateGroups` 角色候选与 `candidatePosts` / `candidateDeptIds` 组织候选
 
 > 集成方原 `WfOrgUserProviderConfig` 补偿注册可删除（jeeflow 已内置装配）。
 
