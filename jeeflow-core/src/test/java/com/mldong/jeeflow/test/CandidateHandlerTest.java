@@ -103,6 +103,15 @@ public class CandidateHandlerTest {
     }
 
     @Test
+    public void globalCandidateHandlerReadsUserAndRoleArrays() {
+        TaskModel model = model("review");
+        model.getExt().put("candidateUsers", Arrays.asList("user1", "user2", "user1"));
+        model.getExt().put("candidateGroups", Arrays.asList("R1", "R2"));
+        assertEquals(Arrays.asList("user1", "user2", "role1", "role2", "role3"),
+                ids(new GlobalCandidateHandler().handle(model)));
+    }
+
+    @Test
     public void postCandidateHandlerMergesAndSkipsFailure() {
         TaskModel model = model("review");
         model.getExt().put("candidatePosts", Arrays.asList("P1", "P2", "BAD"));

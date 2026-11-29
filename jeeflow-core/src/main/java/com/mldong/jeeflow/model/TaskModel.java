@@ -89,8 +89,16 @@ public class TaskModel extends NodeModel {
         return ext != null ? ext.getStr("candidateUsers") : null;
     }
 
+    public Object getCandidateUsersValue() {
+        return ext != null ? ext.get("candidateUsers") : null;
+    }
+
     public String getCandidateGroups() {
         return ext != null ? ext.getStr("candidateGroups") : null;
+    }
+
+    public Object getCandidateGroupsValue() {
+        return ext != null ? ext.get("candidateGroups") : null;
     }
 
     public Object getCandidatePosts() {

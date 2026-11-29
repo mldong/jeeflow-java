@@ -77,7 +77,7 @@ public final class CandidateSupport {
 
     public static boolean hasCandidateSource(TaskModel model) {
         if (model == null) return false;
-        if (isNotBlank(model.getCandidateUsers()) || isNotBlank(model.getCandidateGroups())
+        if (isNotBlank(model.getCandidateUsersValue()) || isNotBlank(model.getCandidateGroupsValue())
                 || isNotBlank(model.getCandidateHandler()) || isNotBlank(model.getCandidatePosts())
                 || isNotBlank(model.getCandidateDeptIds())) {
             return true;

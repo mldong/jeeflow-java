@@ -16,10 +16,10 @@ public class GlobalCandidateHandler implements CandidateHandler {
         List<Candidate> candidates = new ArrayList<>();
         if (taskModel == null) return candidates;
         candidates.addAll(CandidateSupport.toCandidates(
-                CandidateSupport.splitValues(taskModel.getCandidateUsers())));
+                CandidateSupport.splitValues(taskModel.getCandidateUsersValue())));
         IOrgUserProvider orgProvider = ServiceContext.find(IOrgUserProvider.class);
         if (orgProvider != null) {
-            for (String roleCode : CandidateSupport.splitValues(taskModel.getCandidateGroups())) {
+            for (String roleCode : CandidateSupport.splitValues(taskModel.getCandidateGroupsValue())) {
                 try {
                     List<String> userIds = orgProvider.findByRole(roleCode);
                     if (userIds != null) candidates.addAll(CandidateSupport.toCandidates(userIds));
