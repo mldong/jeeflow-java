@@ -107,6 +107,9 @@ public final class CandidateSupport {
     }
 
     private static boolean isNotBlank(Object value) {
+        if (value == null) return false;
+        if (value instanceof Collection) return !((Collection<?>) value).isEmpty();
+        if (value.getClass().isArray()) return Array.getLength(value) > 0;
         return !trim(value).isEmpty();
     }
 }

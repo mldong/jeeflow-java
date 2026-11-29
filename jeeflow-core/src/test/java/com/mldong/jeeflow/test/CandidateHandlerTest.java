@@ -10,6 +10,7 @@ import com.mldong.jeeflow.enums.FlowConst;
 import com.mldong.jeeflow.interceptor.CandidateHandler;
 import com.mldong.jeeflow.interceptor.impl.DeptLeaderCandidateHandler;
 import com.mldong.jeeflow.interceptor.impl.DeptMainLeaderCandidateHandler;
+import com.mldong.jeeflow.interceptor.impl.CandidateSupport;
 import com.mldong.jeeflow.interceptor.impl.FormFieldCandidateHandler;
 import com.mldong.jeeflow.interceptor.impl.GlobalCandidateHandler;
 import com.mldong.jeeflow.interceptor.impl.PostCandidateHandler;
@@ -109,6 +110,10 @@ public class CandidateHandlerTest {
         model.getExt().put("candidateGroups", Arrays.asList("R1", "R2"));
         assertEquals(Arrays.asList("user1", "user2", "role1", "role2", "role3"),
                 ids(new GlobalCandidateHandler().handle(model)));
+        assertTrue(CandidateSupport.hasCandidateSource(model));
+        model.getExt().put("candidateUsers", Collections.emptyList());
+        model.getExt().put("candidateGroups", new String[0]);
+        assertFalse(CandidateSupport.hasCandidateSource(model));
     }
 
     @Test
