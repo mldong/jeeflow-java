@@ -2652,6 +2652,9 @@ public class JeeflowFacadeTest {
                 "processDesignId", 302L, "operator", "user1",
                 "name", "reimburse1", "displayName", "报销", "type", "finance",
                 "nodes", new ArrayList<>(), "edges", new ArrayList<>()));
+        // issues/261：只有设计稿不足以上列表，必须发布出启用定义
+        assertOk(call("processDesign/deploy", args("id", 301L, "operator", "user1")));
+        assertOk(call("processDesign/deploy", args("id", 302L, "operator", "user1")));
         Map<String, Object> r = call("processDesign/listByType", args());
         assertOk(r);
         @SuppressWarnings("unchecked")
@@ -2665,7 +2668,7 @@ public class JeeflowFacadeTest {
         assertNotNull(groups.get("approval").get(0).get("jsonObject"));
     }
 
-    /** issues/81：listByType items 必含 processDefineState（前端发起按钮硬依赖），取值随定义 state 联动 */
+    /** issues/81 + issues/261：listByType items 必含 processDefineState，且恒为 1（无可发起定义的设计不出现） */
     @Test
     public void testDesignListByTypeProcessDefineState() throws Exception {
         saveDesign(501L, "leave81", "请假81", "approval");
@@ -2683,14 +2686,14 @@ public class JeeflowFacadeTest {
         @SuppressWarnings("unchecked")
         Map<String, List<Map<String, Object>>> groups =
                 (Map<String, List<Map<String, Object>>>) r.get("data");
-        Map<String, Object> itemA = groups.get("approval").stream()
-                .filter(m -> "leave81".equals(m.get("name")))
-                .findFirst().orElseThrow(() -> new AssertionError("缺 leave81 item: " + groups));
+        Map<String, Object> itemA = findByName(groups, "leave81");
         assertEquals("processDefineId 应回显", defineId, itemA.get("processDefineId"));
         assertEquals("启用定义 processDefineState 应为 1（前端可发起）",
                 Integer.valueOf(1), itemA.get("processDefineState"));
 
-        // 场景 B：upAndDown 禁用 → 定义 state=0 → 前端置灰
+        // 场景 B（issues/261 改判）：唯一版 upAndDown 禁用 → 该设计不再出现在列表里
+        // （旧形状是"出现＋state=0 让前端置灰"，前端 processDefineState !== 0 只挡 0、挡不住 null，
+        //  未发布项因此露出坏卡片；现在统一由引擎出口保证"出现即可发起"）
         Map<String, Object> ur = call("processDefine/upAndDown", args("id", defineId, "opType", 0));
         assertOk(ur);
         r = call("processDesign/listByType", args());
@@ -2698,11 +2701,86 @@ public class JeeflowFacadeTest {
         @SuppressWarnings("unchecked")
         Map<String, List<Map<String, Object>>> groups2 =
                 (Map<String, List<Map<String, Object>>>) r.get("data");
-        Map<String, Object> itemB = groups2.get("approval").stream()
-                .filter(m -> "leave81".equals(m.get("name")))
-                .findFirst().orElseThrow(() -> new AssertionError("缺 leave81 item: " + groups2));
-        assertEquals("禁用定义 processDefineState 应为 0（前端置灰）",
-                Integer.valueOf(0), itemB.get("processDefineState"));
+        assertTrue("定义禁用后 leave81 不应再出现在 listByType 出口: " + groups2,
+                findByNameOrNull(groups2, "leave81") == null);
+    }
+
+    /**
+     * issues/261：listByType 只返回"可发起"的流程——未发布不出现、空组不输出、
+     * "最新禁用＋更早启用"回落到更早的启用版（内置版 selectLastByName 先 state=1 再 order by version desc）。
+     */
+    @Test
+    public void testDesignListByTypeOnlyStartable261() throws Exception {
+        // ① 只有设计稿、从未发布
+        saveDesign(511L, "gone261", "未发布261", "t261none");
+        assertOk(call("processDesign/updateDefine", args(
+                "processDesignId", 511L, "operator", "user1",
+                "name", "gone261", "displayName", "未发布261", "type", "t261none",
+                "nodes", new ArrayList<>(), "edges", new ArrayList<>())));
+        // ② 唯一一版且被禁用
+        saveDesign(512L, "off261", "唯一版禁用261", "t261off");
+        assertOk(call("processDesign/updateDefine", args(
+                "processDesignId", 512L, "operator", "user1",
+                "name", "off261", "displayName", "唯一版禁用261", "type", "t261off",
+                "nodes", new ArrayList<>(), "edges", new ArrayList<>())));
+        Long offDefine = toLong(((Map<String, Object>) assertOkAndGet(
+                call("processDesign/deploy", args("id", 512L, "operator", "user1")))).get("processDefineId"));
+        assertOk(call("processDefine/upAndDown", args("id", offDefine, "opType", 0)));
+        // ③ 两版：v1 启用、v2 禁用 ⇒ 应回落 v1
+        saveDesign(513L, "fall261", "回落261", "t261fall");
+        assertOk(call("processDesign/updateDefine", args(
+                "processDesignId", 513L, "operator", "user1",
+                "name", "fall261", "displayName", "回落261", "type", "t261fall",
+                "nodes", new ArrayList<>(), "edges", new ArrayList<>())));
+        Long v1 = toLong(((Map<String, Object>) assertOkAndGet(
+                call("processDesign/deploy", args("id", 513L, "operator", "user1")))).get("processDefineId"));
+        Long v2 = toLong(((Map<String, Object>) assertOkAndGet(
+                call("processDesign/deploy", args("id", 513L, "operator", "user1")))).get("processDefineId"));
+        assertTrue("两次 deploy 应生成两个定义行", !v1.equals(v2));
+        assertOk(call("processDefine/upAndDown", args("id", v2, "opType", 0)));
+
+        Map<String, Object> r = call("processDesign/listByType", args());
+        assertOk(r);
+        @SuppressWarnings("unchecked")
+        Map<String, List<Map<String, Object>>> groups =
+                (Map<String, List<Map<String, Object>>>) r.get("data");
+        assertFalse("未发布设计的分组不应出现: " + groups.keySet(), groups.containsKey("t261none"));
+        assertFalse("唯一版禁用的分组不应出现: " + groups.keySet(), groups.containsKey("t261off"));
+        List<Map<String, Object>> fall = groups.get("t261fall");
+        assertNotNull("回落分组应存在: " + groups.keySet(), fall);
+        assertEquals("回落分组只有一条", 1, fall.size());
+        assertEquals("最新禁用时应回落到更早的启用版", v1, fall.get(0).get("processDefineId"));
+        assertEquals(Integer.valueOf(1), fall.get(0).get("processDefineState"));
+
+        // 全表不变式：出口的每条 item 都可直接发起
+        for (List<Map<String, Object>> items : groups.values()) {
+            for (Map<String, Object> it : items) {
+                assertNotNull("processDefineId 不允许为 null（前端点进去必失败）: " + it,
+                        it.get("processDefineId"));
+                assertEquals("processDefineState 恒为 1: " + it,
+                        Integer.valueOf(1), it.get("processDefineState"));
+            }
+        }
+    }
+
+    private Map<String, Object> assertOkAndGet(Map<String, Object> r) {
+        assertOk(r);
+        return (Map<String, Object>) r.get("data");
+    }
+
+    private Map<String, Object> findByName(Map<String, List<Map<String, Object>>> groups, String name) {
+        Map<String, Object> hit = findByNameOrNull(groups, name);
+        if (hit == null) throw new AssertionError("缺 " + name + " item: " + groups);
+        return hit;
+    }
+
+    private Map<String, Object> findByNameOrNull(Map<String, List<Map<String, Object>>> groups, String name) {
+        for (List<Map<String, Object>> items : groups.values()) {
+            for (Map<String, Object> it : items) {
+                if (name.equals(it.get("name"))) return it;
+            }
+        }
+        return null;
     }
 
     /** bizData：未注册 MetaTableReader → 清晰报错 */

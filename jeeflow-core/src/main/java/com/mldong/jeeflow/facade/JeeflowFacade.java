@@ -1772,8 +1772,10 @@ public class JeeflowFacade {
 
     /**
      * 按类型分组列出流程设计（发起申请页数据契约）——不依赖框架字典：
-     * designPage 全量 → 按 type 分组 → 组内每 name 取最新 define 的
-     * {processDefineId, name, displayName, icon, remark, jsonObject}。
+     * designPage 全量 → 每 name 取最新**启用**定义（issues/261：先 state=1 再比 version，
+     * 与内置版 selectLastByName 同序）→ 无启用定义的设计整体不出现 → 按 type 分组。
+     * 出口每条形如 {processDefineId, processDefineState=1, processDesignId, name,
+     * displayName, icon, remark, jsonObject}。
      */
     private Map<String, Object> designListByType(Map<String, Object> args) {
         IProcessExtRepository ext = ext();
@@ -1781,18 +1783,28 @@ public class JeeflowFacade {
         query.setPageNum(1);
         query.setPageSize(Integer.MAX_VALUE - 1);
         PageResult<ProcessDesign> page = ext.pageDesigns(query);
-        // 每 name 最新 define（version 最大）
+        // issues/261：每 name 最新的「启用」定义（version 最大）；禁用版不参与竞选，
+        // 故「最新禁用＋更早启用」回落到更早的启用版（内置版 SQL 先 where state=1 再 order by version desc）
         PageQuery defQuery = new PageQuery(1, Integer.MAX_VALUE - 1);
         PageResult<IProcessRepository.DefineRow> defPage = repository.pageDefines(defQuery);
-        Map<String, IProcessRepository.DefineRow> latestByName = new LinkedHashMap<>();
+        Map<String, IProcessRepository.DefineRow> latestEnabledByName = new LinkedHashMap<>();
         for (IProcessRepository.DefineRow row : defPage.getRows()) {
-            IProcessRepository.DefineRow prev = latestByName.get(row.getName());
+            if (row.getState() == null || row.getState() != 1) {
+                continue;
+            }
+            IProcessRepository.DefineRow prev = latestEnabledByName.get(row.getName());
             if (prev == null || row.getVersion() > prev.getVersion()) {
-                latestByName.put(row.getName(), row);
+                latestEnabledByName.put(row.getName(), row);
             }
         }
         Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (ProcessDesign d : page.getRows()) {
+            IProcessRepository.DefineRow latest = latestEnabledByName.get(d.getName());
+            if (latest == null) {
+                // issues/261：无可发起定义 ⇒ 不出现。processDefineId/processDefineState 为 null
+                // 不再是合法出口值（前端点进去 startAndExecute 必失败）
+                continue;
+            }
             String type = d.getType() == null ? "" : d.getType();
             List<Map<String, Object>> items = groups.computeIfAbsent(type, k -> new ArrayList<>());
             Map<String, Object> item = new LinkedHashMap<>();
@@ -1801,9 +1813,8 @@ public class JeeflowFacade {
             item.put("displayName", d.getDisplayName());
             item.put("icon", d.getIcon());
             item.put("remark", d.getRemark());
-            IProcessRepository.DefineRow latest = latestByName.get(d.getName());
-            item.put("processDefineId", latest != null ? latest.getId() : null);
-            item.put("processDefineState", latest != null ? latest.getState() : null);
+            item.put("processDefineId", latest.getId());
+            item.put("processDefineState", latest.getState());
             // jsonObject：最新设计稿内容（设计器回显）
             List<ProcessDesignHis> his = ext.listDesignHis(d.getId());
             if (!his.isEmpty()) {
