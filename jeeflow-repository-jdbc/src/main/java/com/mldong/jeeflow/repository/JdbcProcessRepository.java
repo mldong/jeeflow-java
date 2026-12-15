@@ -627,9 +627,31 @@ public class JdbcProcessRepository implements IProcessRepository, com.mldong.jee
     private void saveTaskActors(Connection conn, Long taskId, List<String> actors, String createUser) throws SQLException {
         // 全量覆盖语义：saveTask/updateTask 同步"任务聚合副本"的参与者（权威副本全量落库）
         if (actors == null || actors.isEmpty()) return;
-        try (PreparedStatement dps = conn.prepareStatement("DELETE FROM wf_process_task_actor WHERE process_task_id = ?")) {
-            dps.setLong(1, taskId);
-            dps.executeUpdate();
+        // issues/262：不在二级索引 idx_process_task_actor_ptid 上无条件 DELETE（MySQL RR 下
+        // 零匹配也留 gap 锁，雪花号让并发新建的 task_id 全落同一最右 gap，与 INSERT 的
+        // insert intention 互等成 1213 死锁）。先一致性读主键：无行就不发 DELETE，有行按主键
+        // id IN (...) 删（唯一索引等值不留 gap）；SELECT 不加锁。
+        List<Long> existingIds = new ArrayList<>();
+        try (PreparedStatement sps = conn.prepareStatement(
+                "SELECT id FROM wf_process_task_actor WHERE process_task_id = ?")) {
+            sps.setLong(1, taskId);
+            try (ResultSet rs = sps.executeQuery()) {
+                while (rs.next()) existingIds.add(rs.getLong(1));
+            }
+        }
+        if (!existingIds.isEmpty()) {
+            StringBuilder in = new StringBuilder();
+            for (int i = 0; i < existingIds.size(); i++) {
+                if (i > 0) in.append(',');
+                in.append('?');
+            }
+            try (PreparedStatement dps = conn.prepareStatement(
+                    "DELETE FROM wf_process_task_actor WHERE id IN (" + in + ")")) {
+                for (int i = 0; i < existingIds.size(); i++) {
+                    dps.setLong(i + 1, existingIds.get(i));
+                }
+                dps.executeUpdate();
+            }
         }
         insertTaskActors(conn, taskId, actors, createUser);
     }
