@@ -100,8 +100,15 @@ public final class ModelParser {
                         node.getId(), node.getType(), type));
                 continue;
             }
-            parser.parse(node, edges);
-            NodeModel nodeModel = parser.getModel();
+            // 解析器是 ServiceContext 里的单例（SimpleContext.put 存实例），AbstractNodeParser
+            // 把本次节点模型放在可变字段 nodeModel 上——并发解析不互斥时两请求会互相覆盖，
+            // getModel 取到别人的模型或把出边重复加进同一对象（StartModel 两条同边 ⇒ 并发发起
+            // 建出两条 apply 待办，EndProcessHandler 报"存在未完成的主办任务"）。锁住 parse+getModel 整段。
+            NodeModel nodeModel;
+            synchronized (parser) {
+                parser.parse(node, edges);
+                nodeModel = parser.getModel();
+            }
             processModel.getNodes().add(nodeModel);
             if (nodeModel instanceof TaskModel) {
                 processModel.getTasks().add((TaskModel) nodeModel);
