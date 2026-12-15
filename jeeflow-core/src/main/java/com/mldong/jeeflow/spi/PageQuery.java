@@ -15,6 +15,7 @@ public class PageQuery {
     private int pageNum = 1;
     private int pageSize = 10;
     private String orderBy;
+    private String keywords;
     private final List<Condition> conditions = new ArrayList<>();
 
     public PageQuery() {}
@@ -36,6 +37,8 @@ public class PageQuery {
     public void setPageSize(int pageSize) { this.pageSize = pageSize; }
     public String getOrderBy() { return orderBy; }
     public void setOrderBy(String orderBy) { this.orderBy = orderBy; }
+    public String getKeywords() { return keywords; }
+    public void setKeywords(String keywords) { this.keywords = keywords; }
     public List<Condition> getConditions() { return conditions; }
 
     /**

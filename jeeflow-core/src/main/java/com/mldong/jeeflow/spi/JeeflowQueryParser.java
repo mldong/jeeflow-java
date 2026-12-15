@@ -35,6 +35,15 @@ public class JeeflowQueryParser {
         query.setPageNum(toInt(params.get("pageNum"), 1));
         query.setPageSize(toInt(params.get("pageSize"), 10));
         query.setOrderBy(toStr(params.get("orderBy")));
+        String kw = null;
+        for (String key : new String[]{"keywords", "keyword", "userName"}) {
+            Object v = params.get(key);
+            if (v != null && !v.toString().trim().isEmpty()) {
+                kw = v.toString().trim();
+                break;
+            }
+        }
+        query.setKeywords(kw);
 
         // 解析所有 m_* 参数
         for (Map.Entry<String, Object> entry : params.entrySet()) {

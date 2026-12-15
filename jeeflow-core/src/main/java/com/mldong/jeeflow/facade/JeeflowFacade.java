@@ -1286,6 +1286,18 @@ public class JeeflowFacade {
         } catch (Exception ignored) {
         }
         if (candidateList != null && !candidateList.isEmpty()) {
+            int pageNum = toInt(args.get("pageNum"), 1);
+            if (pageNum < 1) pageNum = 1;
+            int pageSize = toInt(args.get("pageSize"), 10);
+            if (pageSize < 1) pageSize = 10;
+            String keywords = null;
+            for (String key : new String[]{"keywords", "keyword", "userName"}) {
+                Object kv = args.get(key);
+                if (kv != null && !String.valueOf(kv).trim().isEmpty()) {
+                    keywords = String.valueOf(kv).trim();
+                    break;
+                }
+            }
             List<Map<String, Object>> rows = new ArrayList<>();
             for (Candidate c : candidateList) {
                 Map<String, Object> u = null;
@@ -1313,11 +1325,36 @@ public class JeeflowFacade {
                 }
                 rows.add(candidateRow(c.getActorId(), u));
             }
-            return pageResult(PageResult.of(1, 10, rows.size(), rows));
+            if (keywords != null) {
+                String kw = keywords.toLowerCase();
+                List<Map<String, Object>> filtered = new ArrayList<>();
+                for (Map<String, Object> row : rows) {
+                    boolean hit = false;
+                    for (String k : new String[]{"id", "realName", "userName"}) {
+                        Object val = row.get(k);
+                        if (val != null && String.valueOf(val).toLowerCase().contains(kw)) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (hit) filtered.add(row);
+                }
+                rows = filtered;
+            }
+            int total = rows.size();
+            int from = (pageNum - 1) * pageSize;
+            List<Map<String, Object>> paged = from >= total
+                    ? Collections.emptyList()
+                    : rows.subList(from, Math.min(from + pageSize, total));
+            return pageResult(PageResult.of(pageNum, pageSize, total, paged));
         }
         boolean configured = nextTasks.stream().anyMatch(CandidateSupport::hasCandidateSource);
         if (configured) {
-            return pageResult(PageResult.of(1, 10, 0, Collections.emptyList()));
+            int pageNum = toInt(args.get("pageNum"), 1);
+            if (pageNum < 1) pageNum = 1;
+            int pageSize = toInt(args.get("pageSize"), 10);
+            if (pageSize < 1) pageSize = 10;
+            return pageResult(PageResult.of(pageNum, pageSize, 0, Collections.emptyList()));
         }
         if (userSearchProvider == null) {
             return error("未配置 IUserSearchProvider（用户搜索钩子）");
